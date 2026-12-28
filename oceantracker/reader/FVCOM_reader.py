@@ -193,6 +193,11 @@ class FVCOMreader(_BaseUnstructuredReader):
             # data is at cell center/element/triangle  move to nodes
             data = hydromodel_grid_transforms.get_nodal_values_from_weighted_cell_values(data, grid['node_to_tri_map'], grid['tri_per_node'], grid['cell_center_weights'])
 
+        # FVCOM values are surface-first, but build_vertical_grid reverses
+        # the sigma coordinates to bottom-first. Keep values in the same order.
+        if 'siglay' in var_info['dims'] or 'siglev' in var_info['dims']:
+            data = np.ascontiguousarray(data[:, :, ::-1])
+
         # see if z or z water level  in variable and swap z and node dim
         if 'siglay' in var_info['dims']:
             #3D mid layer values
