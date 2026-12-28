@@ -251,6 +251,11 @@ class Solver(ParameterBaseClass):
         # update particle properties
         pgm.update_PartProp(n_time_step, time_sec, alive)
 
+        # Custom particle properties may change status, for example by applying
+        # a lethal-temperature threshold. Do not count those particles as alive.
+        alive = part_prop['status'].compare_all_to_a_value(
+            'gteq', si.particle_status_flags.outside_open_boundary, out=self.get_partID_buffer('B1'))
+
         # update dry cells and tidal stranding status
         fgm.update_dry_cell_values()
         fgm.update_tidal_stranding_status(time_sec, alive)
