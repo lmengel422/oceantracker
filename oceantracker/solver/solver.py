@@ -241,7 +241,8 @@ class Solver(ParameterBaseClass):
         # trajectory modifiers
         with si.timer('Trajectory modifiers'):
             for name, i in si.class_roles.trajectory_modifiers.items():
-                i.timed_update(n_time_step, time_sec, alive)
+                if not getattr(i, 'update_after_particle_properties', False):
+                    i.timed_update(n_time_step, time_sec, alive)
 
         alive = part_prop['status'].compare_all_to_a_value('gteq', si.particle_status_flags.outside_open_boundary, out=self.get_partID_buffer('B1'))
 
@@ -250,6 +251,22 @@ class Solver(ParameterBaseClass):
 
         # update particle properties
         pgm.update_PartProp(n_time_step, time_sec, alive)
+
+        # Biology modifiers need this step's age, growth and stages. Keep legacy
+        # modifiers in their original phase, and never advance growth twice.
+        post_property_modifiers = [i for i in si.class_roles.trajectory_modifiers.values()
+                                   if getattr(i, 'update_after_particle_properties', False)]
+        alive = part_prop['status'].compare_all_to_a_value(
+            'gteq', si.particle_status_flags.outside_open_boundary, out=self.get_partID_buffer('B1'))
+        with si.timer('Trajectory modifiers'):
+            for i in post_property_modifiers:
+                i.timed_update(n_time_step, time_sec, alive)
+        if post_property_modifiers:
+            alive = part_prop['status'].compare_all_to_a_value(
+                'gteq', si.particle_status_flags.outside_open_boundary, out=self.get_partID_buffer('B1'))
+            fgm.setup_time_step(time_sec, part_prop['x'].data, alive)
+            pgm.interpolate_field_particle_properties(n_time_step, time_sec, alive)
+        pgm.update_post_trajectory_properties(n_time_step, time_sec, alive)
 
         # Custom particle properties may change status, for example by applying
         # a lethal-temperature threshold. Do not count those particles as alive.
@@ -278,7 +295,8 @@ class Solver(ParameterBaseClass):
                 tracks_writer.write_all_non_time_varing_part_properties(new_particle_indices)  # these must be written on release, to work in compact mode
 
             # write time varying track data to file if scheduled
-            if tracks_writer.schedulers['write_scheduler'].do_task(n_time_step):
+            if (tracks_writer.schedulers['write_scheduler'].do_task(n_time_step)
+                    or tracks_writer.has_unwritten_deaths()):
                 tracks_writer.write_all_time_varying_prop_and_data()
             tracks_writer.stop_update_timer()
 

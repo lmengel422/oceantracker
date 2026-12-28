@@ -10,6 +10,8 @@ from oceantracker.util.parameter_checking import ParamValueChecker as PVC
 class LethalTemperature(CustomParticleProperty):
     """Kill particles outside configured egg or larval temperature limits."""
 
+    update_after_trajectory_modifiers = True
+
     def __init__(self):
         super().__init__()
         self.add_default_params(
@@ -20,6 +22,8 @@ class LethalTemperature(CustomParticleProperty):
             temperature_field=PVC("temp", str),
             use_growth_stage=PVC(True, bool),
             stage_property_name=PVC("stage", str),
+            minimum_larval_stage=PVC(0, int, min=0,
+                doc_str="First stage using larval limits; default 0 matches EGCGrowth's zoea stage. Set 1 for eggs at stage 0."),
             cold_lethal_temperature_egg=PVC(-100.0, float, units="C"),
             hot_lethal_temperature_egg=PVC(100.0, float, units="C"),
             cold_lethal_temperature_larva=PVC(-100.0, float, units="C"),
@@ -64,11 +68,13 @@ class LethalTemperature(CustomParticleProperty):
 
     def update(self, n_time_step, time_sec, active):
         part_prop = si.class_roles.particle_properties
-        stages = (
-            part_prop[self.params["stage_property_name"]].data
-            if self.params["use_growth_stage"]
-            else np.zeros_like(part_prop["status"].data)
-        )
+        if self.params["use_growth_stage"]:
+            stages = part_prop[self.params["stage_property_name"]].data
+            minimum_larval_stage = self.params["minimum_larval_stage"]
+        else:
+            # Preserve the explicit no-stage mode: all particles use egg limits.
+            stages = np.zeros_like(part_prop["status"].data)
+            minimum_larval_stage = 1
         self._apply_mortality(
             self.data,
             part_prop[self.params["temperature_field"]].data,
@@ -79,6 +85,7 @@ class LethalTemperature(CustomParticleProperty):
             si.particle_status_flags.outside_open_boundary,
             si.particle_status_flags.dead,
             active,
+            minimum_larval_stage,
         )
 
     @staticmethod
@@ -93,6 +100,7 @@ class LethalTemperature(CustomParticleProperty):
         minimum_alive_status,
         status_dead,
         active,
+        minimum_larval_stage=1,
     ):
         for nn in prange(active.size):
             n = active[nn]
@@ -101,7 +109,7 @@ class LethalTemperature(CustomParticleProperty):
             temp = temperature[n]
             if not np.isfinite(temp):
                 continue
-            stage_index = 1 if stage[n] > 0 else 0
+            stage_index = 1 if stage[n] >= minimum_larval_stage else 0
             if temp <= cold_thresholds[stage_index]:
                 cause[n] = 1
                 status[n] = status_dead

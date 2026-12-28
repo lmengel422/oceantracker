@@ -8,6 +8,8 @@ from oceantracker.util.parameter_checking import ParamValueChecker as PVC
 class DielVerticalMigration(_BaseTrajectoryModifier):
     """Move eligible particles to configured daytime and nighttime depths."""
 
+    update_after_particle_properties = True
+
     def __init__(self):
         super().__init__()
         self.add_default_params(
@@ -18,7 +20,7 @@ class DielVerticalMigration(_BaseTrajectoryModifier):
             sunset=PVC("23:00", str),
             use_growth_stage=PVC(True, bool),
             stage_property_name=PVC("stage", str),
-            minimum_stage=PVC(1, int, min=0),
+            minimum_stage=PVC(0, int, min=0),
             minimum_age=PVC(0.0, float, min=0.0, units="days"),
         )
 
@@ -40,6 +42,16 @@ class DielVerticalMigration(_BaseTrajectoryModifier):
         if self.params["use_growth_stage"]:
             required.append(self.params["stage_property_name"])
         self.check_class_required_fields_prop_etc(required_props_list=required, requires3D=True)
+        if self.params["use_growth_stage"]:
+            for prop in si.class_roles.particle_properties.values():
+                if (prop.params.get("stage_property_name") == self.params["stage_property_name"]
+                        and "stage_thresholds" in prop.params
+                        and self.params["minimum_stage"] >= len(prop.params["stage_thresholds"])):
+                    si.msg_logger.msg(
+                        "DielVerticalMigration minimum_stage cannot be reached by the configured growth stages",
+                        caller=self, error=True,
+                        hint="Lower minimum_stage, add growth thresholds, or use the age gate.",
+                    )
 
     def update(self, n_time_step, time_sec, active):
         part_prop = si.class_roles.particle_properties

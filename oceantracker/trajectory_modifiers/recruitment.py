@@ -6,6 +6,8 @@ from oceantracker.util.parameter_checking import ParameterListChecker as PLC, Pa
 class Recruitment(_BaseTrajectoryModifier):
     """Mark particles recruited when eligible inside a configured polygon."""
 
+    update_after_particle_properties = True
+
     def __init__(self):
         super().__init__()
         self.add_default_params(

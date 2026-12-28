@@ -72,15 +72,20 @@ class EGCGrowth(CustomParticleProperty):
 
     def check_requirements(self):
         self.check_class_required_fields_prop_etc(
-            required_props_list=[self.params["temperature_field"], self.params["stage_property_name"]]
+            required_props_list=["age", self.params["temperature_field"], self.params["stage_property_name"]]
         )
 
     def initial_value_at_birth(self, new_part_IDs):
-        self.set_values(self.info["stage_thresholds"][0], new_part_IDs)
+        self.set_values(self.params["l_hatch"], new_part_IDs)
         self._update_stage(new_part_IDs)
 
     def update(self, n_time_step, time_sec, active):
         part_prop = si.class_roles.particle_properties
+        # Bookkeeping also runs at birth, including releases after time zero.
+        # Only particles that have elapsed a model step should grow.
+        active = active[np.abs(part_prop["age"].data[active]) > 0.0]
+        if active.size == 0:
+            return
         temperature = part_prop[self.params["temperature_field"]].data
         active_temperature = temperature[active]
         invalid = np.isfinite(active_temperature) & (active_temperature <= 0.0)

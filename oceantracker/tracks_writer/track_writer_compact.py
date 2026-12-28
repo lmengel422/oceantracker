@@ -96,8 +96,8 @@ class CompactTracksWriter(_BaseWriter):
         info = self.info
         nc = self.nc
         nWrite = info['time_steps_written_to_current_file']
-        self.sel_alive = si.class_roles.particle_properties['status'].compare_all_to_a_value('gt',
-                                                    si.particle_status_flags.dead, out= self.get_partID_buffer('B1'))
+        # Include each terminal state once, before buffer compaction removes it.
+        self.sel_alive = self._select_part_to_write()
 
         n_file = self.nc.var_shape('particle_ID')[0]
 
@@ -150,6 +150,9 @@ class CompactTracksWriter(_BaseWriter):
             nc.file_handle.variables['dry_cell_index'][info['time_steps_written_to_current_file'], :] = grid['dry_cell_index'].reshape(1, -1)
 
         self.post_time_step_write_book_keeping()
+
+        dead = self.sel_alive[part_prop['status'].data[self.sel_alive] == si.particle_status_flags.dead]
+        part_prop['tracks_death_recorded'].set_values(1, dead)
 
         info['time_steps_written_to_current_file'] += 1  # time steps in current file
         self.info['total_time_steps_written'] += 1  # time steps written since the start

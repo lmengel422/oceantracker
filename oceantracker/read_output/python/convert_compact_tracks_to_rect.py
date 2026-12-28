@@ -17,7 +17,7 @@ def convert_compact_file(file_name1):
     nc2 = NetCDFhandler(file_name2, mode='w')
     nc1.copy_global_attributes(nc2)
     nc2.create_dimension('time_dim', nc1.dim('time_dim'))
-    nc2.create_dimension('particle_dim', ID[-1] - ID[0] + 1)
+    nc2.create_dimension('particle_dim', int(ID[-1] - ID[0] + 1) if ID.size else 0)
     time_step_range = nc1.read_variable('time_step_range')
 
     for name, var in nc1.file_handle.variables.items():
@@ -44,7 +44,7 @@ def _write_time_depend_part_prop(name, nc1, nc2, particleID, ID, time_step_range
         nc2.create_dimension(dim, vi['sizes'][dim])
         dims.append(dim)
         s.append(vi['sizes'][dim])
-    chunks = [1, int(nc2.dim('particle_dim') / 10)] + s
+    chunks = [1, max(1, int(nc2.dim('particle_dim') / 10))] + s
     nc2.create_variable(name, ['time_dim', 'particle_dim'] + dims,
                         vi['dtype'], attributes= vi['attrs'],
                         fill_value= vi['attrs']['_FillValue'],
@@ -52,6 +52,9 @@ def _write_time_depend_part_prop(name, nc1, nc2, particleID, ID, time_step_range
     buffer = np.full([nc2.dim('particle_dim'), ] + [vi['sizes'][dim] for dim in dims],
                      vi['attrs']['_FillValue'], dtype=vi['dtype'])
     for nt, ntr in  enumerate(time_step_range):
+        # Empty timesteps are valid after the last particle dies.
+        if ntr[0] == ntr[1]:
+            continue
         sel = np.arange(ntr[0], ntr[1])
         pID = particleID[sel]  # ID's at this time step
         c = nc1.read_variable(name, sel)
@@ -76,7 +79,7 @@ def _write_non_time_depend_part_prop(name,nc1,nc2,ID):
                         )
     buffer = np.full([nc2.dim('particle_dim'), ] + [vi['sizes'][dim] for dim in dims],
                      vi['attrs']['_FillValue'], dtype=vi['dtype'])
-    offsets = ID - ID[0]
+    offsets = ID - ID[0] if ID.size else np.empty(0, dtype=np.int32)
     c = nc1.read_variable(name)
     buffer[offsets, ...] = c[:]
     nc2.file_handle[name][:] = buffer

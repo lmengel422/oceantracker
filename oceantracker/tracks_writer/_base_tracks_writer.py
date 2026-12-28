@@ -20,6 +20,9 @@ class _BaseWriter(ParameterBaseClass):
         si.add_class('particle_properties', name='last_written_time_steps_written', class_name='ManuallyUpdatedParticleProperty',
                      write=False, dtype='int32', time_varying=False,
                      initial_value=0, caller=self)
+        si.add_class('particle_properties', name='tracks_death_recorded',
+                     class_name='ManuallyUpdatedParticleProperty', write=False,
+                     dtype='int8', time_varying=False, initial_value=0, caller=self)
     def __init__(self):
         # set up info/attributes
         super().__init__()  # required in children to get parent defaults
@@ -95,9 +98,15 @@ class _BaseWriter(ParameterBaseClass):
 
     def _select_part_to_write(self):
         part_prop = si.class_roles.particle_properties
-        alive = part_prop['status'].compare_all_to_a_value('gt', si.particle_status_flags.dead,
-                                                           out=self.get_partID_buffer('B1'))
-        return alive
+        status = part_prop['status'].used_buffer()
+        recorded = part_prop['tracks_death_recorded'].used_buffer()
+        return np.flatnonzero((status > si.particle_status_flags.dead)
+                              | ((status == si.particle_status_flags.dead) & (recorded == 0))).astype(np.int32)
+
+    def has_unwritten_deaths(self):
+        part_prop = si.class_roles.particle_properties
+        return bool(np.any((part_prop['status'].used_buffer() == si.particle_status_flags.dead)
+                           & (part_prop['tracks_death_recorded'].used_buffer() == 0)))
     def _close_file(self):
         nc = self.nc
         if nc is None: return

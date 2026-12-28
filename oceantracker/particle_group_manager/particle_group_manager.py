@@ -227,20 +227,28 @@ class ParticleGroupManager(ParameterBaseClass):
         particle_operations_util.set_value_and_add(part_prop['age'].used_buffer(), time_sec,
                                                    part_prop['time_released'].used_buffer(), active, scale= -1.)
 
-        # first interpolate to give particle properties from reader derived fields
+        self.interpolate_field_particle_properties(n_time_step, time_sec, active)
+
+        # Advance properties once, before biology modifiers consume age and stage.
+        with si.timer('Update custom particle prop.'):
+            for i in cr.particle_properties.values():
+                if (isinstance(i, CustomParticleProperty)
+                        and not getattr(i, 'update_after_trajectory_modifiers', False)):
+                    i.timed_update(n_time_step, time_sec, active)
+
+    def interpolate_field_particle_properties(self, n_time_step, time_sec, active):
+        # Refresh environmental properties without advancing growth a second time.
         with si.timer('Interpolate fields'):
-            for name,i in cr.particle_properties.items():
+            for name,i in si.class_roles.particle_properties.items():
                 if isinstance(i, FieldParticleProperty):
                     i.timed_update(n_time_step, time_sec, active)
 
-        # NOTE classes based on ManuallyUpdatedParticleProperty are ignored here,
-        # as other classes/code call their upadte when needed
-        # eg classes with schedular only call up date of a ManuallyUpdatedParticleProperty when they need it to compute ot write
-
-        # user/custom particle prop are updated after reader based prop. , as reader prop.  may be need for their update
+    def update_post_trajectory_properties(self, n_time_step, time_sec, active):
+        # E.g. thermal mortality must use temperature at the final migrated depth.
         with si.timer('Update custom particle prop.'):
-            for name, i in cr.particle_properties.items():
-                if isinstance(i, CustomParticleProperty):
+            for i in si.class_roles.particle_properties.values():
+                if (isinstance(i, CustomParticleProperty)
+                        and getattr(i, 'update_after_trajectory_modifiers', False)):
                     i.timed_update(n_time_step, time_sec, active)
 
 
